@@ -8,7 +8,7 @@
   },
   "bb": {
     "name": "Agentation Draw",
-    "description": "Show the Agentation toolbar with Draw mode on any page in a Browser tab, from the local agentation checkout.",
+    "description": "Show the Agentation toolbar with Draw mode on any page in a Browser tab, and annotate Markdown files, from the local agentation checkout.",
     "branding": {
       "icon": "PenTool"
     },

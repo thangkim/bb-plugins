@@ -3,8 +3,10 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import {
   definePluginApp,
+  useBbNavigate,
   useRpc,
   type ExperimentalPluginBrowserToolbarActionProps,
+  type PluginFileOpenerProps,
 } from "@get-bb/plugin-sdk/app";
 import {
   STATE_EXPRESSION,
@@ -109,10 +111,105 @@ export function AgentationDrawAction({
   );
 }
 
+type MarkdownPage =
+  | { status: "loading" }
+  | { status: "ready"; absolutePath: string; pagePath: string; pageUrl: string }
+  | { status: "error"; message: string };
+
+/**
+ * Shows a Markdown file as the page the plugin serves: rendered, with the
+ * toolbar on, so a note names the file and lines an agent edits.
+ */
+export function AgentationMarkdownOpener({
+  path,
+  source,
+  Original,
+}: PluginFileOpenerProps) {
+  const rpc = useRpc<typeof rpcContract>();
+  const { openUrl } = useBbNavigate();
+  const { kind, threadId, environmentId, projectId } = source;
+  const hostId = source.experimental_hostId;
+  const requestKey = `${kind}|${threadId}|${environmentId}|${projectId}|${hostId}|${path}`;
+  const [settled, setSettled] = useState<{
+    key: string;
+    page: MarkdownPage;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    rpc
+      .call("markdownPage", {
+        source: {
+          kind,
+          threadId,
+          environmentId,
+          projectId,
+          ...(hostId === undefined ? {} : { experimental_hostId: hostId }),
+        },
+        path,
+      })
+      .then((page) => {
+        if (!cancelled) setSettled({ key: requestKey, page: { status: "ready", ...page } });
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) {
+          setSettled({ key: requestKey, page: { status: "error", message: errorMessage(cause) } });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [rpc, kind, threadId, environmentId, projectId, hostId, path, requestKey]);
+
+  const page: MarkdownPage =
+    settled !== null && settled.key === requestKey ? settled.page : { status: "loading" };
+
+  if (page.status === "loading") {
+    return <div className="px-4 py-3 text-xs text-muted-foreground">Opening {path}…</div>;
+  }
+  if (page.status === "error") {
+    return (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+          Agentation can't open this file: {page.message}
+        </div>
+        <Original />
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate" title={page.absolutePath}>
+          {page.absolutePath}
+        </span>
+        <button
+          type="button"
+          onClick={() => openUrl(page.pageUrl)}
+          className="shrink-0 rounded-md px-2 py-0.5 hover:bg-state-hover hover:text-foreground"
+        >
+          Open in Browser tab
+        </button>
+      </div>
+      <iframe
+        title={path}
+        src={page.pagePath}
+        className="min-h-0 w-full flex-1 border-0 bg-white"
+      />
+    </div>
+  );
+}
+
 export default definePluginApp((app) => {
   app.slots.experimental_browserToolbarAction({
     id: "agentation-draw",
     title: "Agentation Draw",
     component: AgentationDrawAction,
+  });
+  app.slots.fileOpener({
+    id: "agentation-markdown",
+    title: "Markdown (Agentation)",
+    extensions: ["md", "markdown", "mdx"],
+    component: AgentationMarkdownOpener,
   });
 });
