@@ -8,7 +8,7 @@ const PLUGIN_ID = "agentation-draw";
 const ROUTE_BASE = `/api/v1/plugins/${PLUGIN_ID}/http`;
 const DEFAULT_BUNDLE_PATH = join(
   homedir(),
-  "agentation/packages/agentation-extension/dist/page.js",
+  "agentation-repo/packages/agentation-extension/dist/page.js",
 );
 const MARKDOWN_PATH = /\.(md|markdown|mdx)$/i;
 const RELOAD_POLL_MS = 1000;
